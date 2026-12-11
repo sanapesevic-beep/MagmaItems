@@ -32,11 +32,14 @@ import java.util.*;
 
 public class ItemListener implements Listener {
 
+    private record CageZone(World world, int minX, int maxX, int minY, int maxY, int minZ, int maxZ, long expiresAt) {}
+
     private final MagmaItems plugin;
     private final Map<String, Long> cooldowns = new HashMap<>();
     private final Map<UUID, Long> pvpTimers = new HashMap<>();
     private final Map<UUID, Long> shackledPlayers = new HashMap<>();
     private final Map<UUID, Long> noFallPlayers = new HashMap<>();
+    private final List<CageZone> activeCages = new ArrayList<>();
 
     public ItemListener(MagmaItems plugin) {
         this.plugin = plugin;
@@ -72,10 +75,20 @@ public class ItemListener implements Listener {
 
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) return;
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
 
         Player player = event.getPlayer();
+
+        if (event.getItem() != null && event.getItem().getType() == Material.ENDER_PEARL) {
+            if (isInsideActiveCage(player.getLocation())) {
+                event.setCancelled(true);
+                player.sendActionBar(plugin.format("<red>Внутри Магма-Клетки нельзя кидать эндер-перлы!"));
+                return;
+            }
+        }
+
+        if (event.getHand() != EquipmentSlot.HAND) return;
+
         ItemStack item = player.getInventory().getItemInMainHand();
         String id = plugin.getItemManager().getItemId(item);
         if (id == null) return;
@@ -84,6 +97,11 @@ public class ItemListener implements Listener {
 
         if (isBlockedByWorldGuard(player.getLocation())) {
             player.sendActionBar(plugin.format(plugin.getConfig().getString("messages.wg-deny", "")));
+            return;
+        }
+
+        if (id.equals("phoenix_platform") && isInsideActiveCage(player.getLocation())) {
+            player.sendActionBar(plugin.format("<red>Нельзя использовать Платформу Феникса внутри Магма-Клетки!"));
             return;
         }
 
@@ -108,7 +126,7 @@ public class ItemListener implements Listener {
         }
 
         activateItem(player, id);
-    }
+                }
         private void activateItem(Player player, String id) {
         Location loc = player.getLocation();
         World world = player.getWorld();
@@ -130,6 +148,8 @@ public class ItemListener implements Listener {
                 world.playSound(loc, Sound.BLOCK_RESPAWN_ANCHOR_SET_SPAWN, 1f, 0.7f);
                 Map<Block, BlockData> saved = new LinkedHashMap<>();
                 int cx = loc.getBlockX(), cy = loc.getBlockY(), cz = loc.getBlockZ();
+                activeCages.add(new CageZone(world, cx - 2, cx + 3, cy - 1, cy + 4, cz - 2, cz + 3,
+                        System.currentTimeMillis() + (dur * 1000L)));
                 for (int x = -2; x <= 3; x++) {
                     for (int y = -1; y <= 4; y++) {
                         for (int z = -2; z <= 3; z++) {
@@ -208,7 +228,7 @@ public class ItemListener implements Listener {
                     target.removePotionEffect(PotionEffectType.INVISIBILITY);
                     target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, dur * 20, 0));
                 }
-        }
+            }
                             case "magma_cleanse" -> {
                 double heal = plugin.getConfig().getDouble("items.magma_cleanse.heal", 8.0);
                 world.spawnParticle(Particle.HEART, loc.clone().add(0, 1.5, 0), 15, 0.5, 0.5, 0.5);
@@ -276,6 +296,20 @@ public class ItemListener implements Listener {
                 }
             }
         }
+                                }
+                        private boolean isInsideActiveCage(Location loc) {
+        long now = System.currentTimeMillis();
+        activeCages.removeIf(c -> c.expiresAt() <= now);
+        int x = loc.getBlockX(), y = loc.getBlockY(), z = loc.getBlockZ();
+        for (CageZone c : activeCages) {
+            if (c.world().equals(loc.getWorld())
+                    && x >= c.minX() && x <= c.maxX()
+                    && y >= c.minY() && y <= c.maxY()
+                    && z >= c.minZ() && z <= c.maxZ()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void placeCageBlock(Block b, Material mat, Map<Block, BlockData> saved) {
@@ -286,6 +320,7 @@ public class ItemListener implements Listener {
     }
 
     private void placeSoftBlock(Block b, Material mat, Map<Block, BlockData> saved) {
+        if (isInsideActiveCage(b.getLocation())) return;
         if (canSoftReplace(b)) {
             if (!plugin.getProtectedBlocks().containsKey(b)) {
                 saved.put(b, b.getBlockData().clone());
@@ -355,10 +390,16 @@ public class ItemListener implements Listener {
     @EventHandler
     public void onTeleport(PlayerTeleportEvent event) {
         if (event.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL) {
-            Long until = shackledPlayers.get(event.getPlayer().getUniqueId());
+            Player p = event.getPlayer();
+            if (isInsideActiveCage(p.getLocation()) || isInsideActiveCage(event.getTo())) {
+                event.setCancelled(true);
+                p.sendActionBar(plugin.format("<red>Внутри Магма-Клетки нельзя кидать эндер-перлы!"));
+                return;
+            }
+            Long until = shackledPlayers.get(p.getUniqueId());
             if (until != null && until > System.currentTimeMillis()) {
                 event.setCancelled(true);
-                event.getPlayer().sendActionBar(plugin.format(plugin.getConfig().getString("messages.shackle-blocked", "")));
+                p.sendActionBar(plugin.format(plugin.getConfig().getString("messages.shackle-blocked", "")));
             }
         }
     }
@@ -366,10 +407,16 @@ public class ItemListener implements Listener {
     @EventHandler
     public void onConsume(PlayerItemConsumeEvent event) {
         if (event.getItem().getType() == Material.CHORUS_FRUIT) {
-            Long until = shackledPlayers.get(event.getPlayer().getUniqueId());
+            Player p = event.getPlayer();
+            if (isInsideActiveCage(p.getLocation())) {
+                event.setCancelled(true);
+                p.sendActionBar(plugin.format("<red>Внутри Магма-Клетки нельзя есть хорус!"));
+                return;
+            }
+            Long until = shackledPlayers.get(p.getUniqueId());
             if (until != null && until > System.currentTimeMillis()) {
                 event.setCancelled(true);
-                event.getPlayer().sendActionBar(plugin.format(plugin.getConfig().getString("messages.shackle-blocked", "")));
+                p.sendActionBar(plugin.format(plugin.getConfig().getString("messages.shackle-blocked", "")));
             }
         }
     }
@@ -384,4 +431,5 @@ public class ItemListener implements Listener {
             }
         }
     }
-                                   }
+    }
+        
