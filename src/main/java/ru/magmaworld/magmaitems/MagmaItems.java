@@ -3,19 +3,19 @@ package ru.magmaworld.magmaitems;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class MagmaItems extends JavaPlugin {
 
     private NamespacedKey itemKey;
     private ItemManager itemManager;
-    private final Set<Block> protectedBlocks = new HashSet<>();
+    private final Map<Block, BlockData> protectedBlocks = new HashMap<>();
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
 
     @Override
@@ -35,8 +35,8 @@ public final class MagmaItems extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        for (Block block : new HashSet<>(protectedBlocks)) {
-            block.setType(Material.AIR);
+        for (Map.Entry<Block, BlockData> entry : new HashMap<>(protectedBlocks).entrySet()) {
+            entry.getKey().setBlockData(entry.getValue());
         }
         protectedBlocks.clear();
     }
@@ -53,7 +53,7 @@ public final class MagmaItems extends JavaPlugin {
         return itemManager;
     }
 
-    public Set<Block> getProtectedBlocks() {
+    public Map<Block, BlockData> getProtectedBlocks() {
         return protectedBlocks;
     }
 }
