@@ -7,6 +7,8 @@ import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
+import org.bukkit.block.Container;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -107,7 +109,7 @@ public class ItemListener implements Listener {
 
         activateItem(player, id);
     }
-      private void activateItem(Player player, String id) {
+        private void activateItem(Player player, String id) {
         Location loc = player.getLocation();
         World world = player.getWorld();
 
@@ -126,40 +128,55 @@ public class ItemListener implements Listener {
             case "magma_cage" -> {
                 int dur = plugin.getConfig().getInt("items.magma_cage.duration", 15);
                 world.playSound(loc, Sound.BLOCK_RESPAWN_ANCHOR_SET_SPAWN, 1f, 0.7f);
-                List<Block> placed = new ArrayList<>();
+                Map<Block, BlockData> saved = new LinkedHashMap<>();
                 int cx = loc.getBlockX(), cy = loc.getBlockY(), cz = loc.getBlockZ();
-                for (int x = -2; x <= 2; x++) {
-                    for (int y = -1; y <= 3; y++) {
-                        for (int z = -2; z <= 2; z++) {
-                            if (Math.abs(x) == 2 || Math.abs(z) == 2 || y == -1 || y == 3) {
-                                Block b = world.getBlockAt(cx + x, cy + y, cz + z);
-                                if (canReplace(b)) {
-                                    b.setType((x + y + z) % 2 == 0 ? Material.OBSIDIAN : Material.MAGMA_BLOCK);
-                                    placed.add(b);
+                for (int x = -2; x <= 3; x++) {
+                    for (int y = -1; y <= 4; y++) {
+                        for (int z = -2; z <= 3; z++) {
+                            Block b = world.getBlockAt(cx + x, cy + y, cz + z);
+                            if (!canCageReplace(b)) continue;
+
+                            boolean isBorderX = (x == -2 || x == 3);
+                            boolean isBorderZ = (z == -2 || z == 3);
+                            boolean isBorderY = (y == -1 || y == 4);
+
+                            if (isBorderX || isBorderZ || isBorderY) {
+                                Material mat;
+                                if ((y == 4 && !isBorderX && !isBorderZ) || (y == 2 && isBorderX && isBorderZ)) {
+                                    mat = Material.SHROOMLIGHT;
+                                } else if ((x + y + z) % 2 == 0) {
+                                    mat = Material.MAGMA_BLOCK;
+                                } else {
+                                    mat = Material.CRYING_OBSIDIAN;
+                                }
+                                placeCageBlock(b, mat, saved);
+                            } else {
+                                if (b.getType() != Material.AIR) {
+                                    placeCageBlock(b, Material.AIR, saved);
                                 }
                             }
                         }
                     }
                 }
-                scheduleBlockRemoval(placed, dur);
+                scheduleBlockRestore(saved, dur);
             }
             case "phoenix_platform" -> {
                 int dur = plugin.getConfig().getInt("items.phoenix_platform.duration", 15);
                 world.playSound(loc, Sound.ENTITY_BLAZE_SHOOT, 1f, 1.1f);
-                List<Block> placed = new ArrayList<>();
+                Map<Block, BlockData> saved = new LinkedHashMap<>();
                 float pitch = loc.getPitch();
                 int cx = loc.getBlockX(), cy = loc.getBlockY(), cz = loc.getBlockZ();
 
                 if (pitch > 45) {
                     for (int x = -2; x <= 2; x++) {
                         for (int z = -2; z <= 2; z++) {
-                            placeTempBlock(world.getBlockAt(cx + x, cy - 1, cz + z), Material.OBSIDIAN, placed);
+                            placeSoftBlock(world.getBlockAt(cx + x, cy - 1, cz + z), Material.OBSIDIAN, saved);
                         }
                     }
                 } else if (pitch < -45) {
                     for (int x = -2; x <= 2; x++) {
                         for (int z = -2; z <= 2; z++) {
-                            placeTempBlock(world.getBlockAt(cx + x, cy + 3, cz + z), Material.OBSIDIAN, placed);
+                            placeSoftBlock(world.getBlockAt(cx + x, cy + 3, cz + z), Material.OBSIDIAN, saved);
                         }
                     }
                 } else {
@@ -168,19 +185,19 @@ public class ItemListener implements Listener {
                         int sx = dir.getX() > 0 ? 2 : -2;
                         for (int y = 0; y <= 4; y++) {
                             for (int z = -2; z <= 2; z++) {
-                                placeTempBlock(world.getBlockAt(cx + sx, cy + y, cz + z), Material.OBSIDIAN, placed);
+                                placeSoftBlock(world.getBlockAt(cx + sx, cy + y, cz + z), Material.OBSIDIAN, saved);
                             }
                         }
                     } else {
                         int sz = dir.getZ() > 0 ? 2 : -2;
                         for (int y = 0; y <= 4; y++) {
                             for (int x = -2; x <= 2; x++) {
-                                placeTempBlock(world.getBlockAt(cx + x, cy + y, cz + sz), Material.OBSIDIAN, placed);
+                                placeSoftBlock(world.getBlockAt(cx + x, cy + y, cz + sz), Material.OBSIDIAN, saved);
                             }
                         }
                     }
                 }
-                scheduleBlockRemoval(placed, dur);
+                scheduleBlockRestore(saved, dur);
             }
             case "star_dust" -> {
                 double r = plugin.getConfig().getDouble("items.star_dust.radius", 12.0);
@@ -191,8 +208,8 @@ public class ItemListener implements Listener {
                     target.removePotionEffect(PotionEffectType.INVISIBILITY);
                     target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, dur * 20, 0));
                 }
-            }
-                        case "magma_cleanse" -> {
+        }
+                            case "magma_cleanse" -> {
                 double heal = plugin.getConfig().getDouble("items.magma_cleanse.heal", 8.0);
                 world.spawnParticle(Particle.HEART, loc.clone().add(0, 1.5, 0), 15, 0.5, 0.5, 0.5);
                 world.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.4f);
@@ -261,25 +278,42 @@ public class ItemListener implements Listener {
         }
     }
 
-    private void placeTempBlock(Block b, Material mat, List<Block> placed) {
-        if (canReplace(b)) {
+    private void placeCageBlock(Block b, Material mat, Map<Block, BlockData> saved) {
+        if (!plugin.getProtectedBlocks().containsKey(b)) {
+            saved.put(b, b.getBlockData().clone());
+        }
+        b.setType(mat);
+    }
+
+    private void placeSoftBlock(Block b, Material mat, Map<Block, BlockData> saved) {
+        if (canSoftReplace(b)) {
+            if (!plugin.getProtectedBlocks().containsKey(b)) {
+                saved.put(b, b.getBlockData().clone());
+            }
             b.setType(mat);
-            placed.add(b);
         }
     }
 
-    private boolean canReplace(Block b) {
+    private boolean canCageReplace(Block b) {
+        if (b.getState() instanceof Container) return false;
+        Material t = b.getType();
+        return t != Material.BEDROCK && t != Material.END_PORTAL_FRAME && t != Material.END_PORTAL
+                && t != Material.NETHER_PORTAL && t != Material.RESPAWN_ANCHOR && t != Material.BEACON;
+    }
+
+    private boolean canSoftReplace(Block b) {
         Material t = b.getType();
         return t == Material.AIR || t == Material.CAVE_AIR || t == Material.WATER || t == Material.LAVA
                 || t == Material.SHORT_GRASS || t == Material.TALL_GRASS || t == Material.SNOW;
     }
 
-    private void scheduleBlockRemoval(List<Block> blocks, int seconds) {
-        plugin.getProtectedBlocks().addAll(blocks);
+    private void scheduleBlockRestore(Map<Block, BlockData> blocks, int seconds) {
+        plugin.getProtectedBlocks().putAll(blocks);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            for (Block b : blocks) {
-                if (plugin.getProtectedBlocks().remove(b)) {
-                    b.setType(Material.AIR);
+            for (Map.Entry<Block, BlockData> entry : blocks.entrySet()) {
+                Block b = entry.getKey();
+                if (plugin.getProtectedBlocks().remove(b) != null) {
+                    b.setBlockData(entry.getValue());
                 }
             }
         }, seconds * 20L);
@@ -313,7 +347,7 @@ public class ItemListener implements Listener {
 
     @EventHandler
     public void onBlockBreak(BlockBreakEvent event) {
-        if (plugin.getProtectedBlocks().contains(event.getBlock())) {
+        if (plugin.getProtectedBlocks().containsKey(event.getBlock())) {
             event.setCancelled(true);
         }
     }
@@ -350,4 +384,4 @@ public class ItemListener implements Listener {
             }
         }
     }
-                  }
+                                   }
