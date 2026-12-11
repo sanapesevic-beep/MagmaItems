@@ -1,0 +1,11 @@
+name: MagmaItems
+version: 1.0
+main: ru.magmaworld.magmaitems.MagmaItems
+api-version: '1.21'
+softdepend: [WorldGuard]
+commands:
+  magmaitems:
+    description: Управление спец-предметами MagmaWorld
+    aliases: [mi]
+    permission: magmaitems.admin
+    
