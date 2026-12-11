@@ -1,0 +1,145 @@
+pvp:
+  only-in-pvp: true
+  combat-seconds: 30
+
+messages:
+  prefix: "<gradient:#9D00FF:#FF2A1F><bold>MagmaItems</bold></gradient> <dark_gray>»</dark_gray> "
+  no-permission: "<red>У вас нет прав на эту команду!"
+  reloaded: "<green>Конфигурация успешно перезагружена!"
+  given: "<white>Вы выдали <yellow>%amount%x %item%</yellow> игроку <gold>%player%</gold>."
+  cooldown: "<red>Подождите ещё <gold>%time% сек.</gold> перед использованием!"
+  wg-deny: "<red>Здесь нельзя использовать спец-предметы!"
+  shackle-blocked: "<red>Ваша телепортация заблокирована <gradient:#9D00FF:#FF2A1F><bold>Кристаллом Оков</bold></gradient>!"
+
+worldguard:
+  enabled: true
+  blocked-regions:
+    - "spawn"
+
+items:
+  abyss_flash:
+    material: ENDER_EYE
+    glow: true
+    cooldown: 25
+    radius: 6.0
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Вспышка Бездны</bold></gradient>"
+    lore:
+      - "<gray>Ослепляет и подбрасывает врагов"
+      - "<gray>в радиусе <red>6 блоков</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  magma_cage:
+    material: MAGMA_BLOCK
+    glow: true
+    cooldown: 40
+    duration: 15
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Магма-Клетка</bold></gradient>"
+    lore:
+      - "<gray>Запирает всех вокруг в нерушимую"
+      - "<gray>клетку на <red>15 секунд</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  phoenix_platform:
+    material: FIRE_CHARGE
+    glow: true
+    cooldown: 20
+    duration: 15
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Платформа Феникса</bold></gradient>"
+    lore:
+      - "<gray>Создаёт барьер 5x5 на <red>15 секунд</red>:"
+      - "<gray>пол, крышу или стену по взгляду."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  star_dust:
+    material: GLOWSTONE_DUST
+    glow: true
+    cooldown: 20
+    radius: 12.0
+    duration: 10
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Звёздная Пыль</bold></gradient>"
+    lore:
+      - "<gray>Снимает невидимость и подсвечивает"
+      - "<gray>врагов в радиусе <red>12 блоков</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  magma_cleanse:
+    material: GHAST_TEAR
+    glow: true
+    cooldown: 120
+    heal: 8.0
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Очищение Магмы</bold></gradient>"
+    lore:
+      - "<gray>Снимает все негативные эффекты"
+      - "<gray>и восстанавливает <red>4 сердца</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  fire_vortex:
+    material: BLAZE_ROD
+    glow: true
+    cooldown: 25
+    radius: 6.0
+    power: 1.6
+    fire-seconds: 5
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Огненный Вихрь</bold></gradient>"
+    lore:
+      - "<gray>Отбрасывает врагов ударной волной"
+      - "<gray>и поджигает их на <red>5 секунд</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  shackle_crystal:
+    material: AMETHYST_SHARD
+    glow: true
+    cooldown: 35
+    radius: 7.0
+    duration: 8
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Кристалл Оков</bold></gradient>"
+    lore:
+      - "<gray>Блокирует эндер-перлы и хорусы"
+      - "<gray>врагам в радиусе <red>7 блоков</red> на <red>8 сек.</red>"
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  blood_shroud:
+    material: COAL
+    glow: true
+    cooldown: 35
+    radius: 5.0
+    duration: 8
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Кровавый Покров</bold></gradient>"
+    lore:
+      - "<gray>Создаёт дымовую завесу и даёт"
+      - "<gray>невидимость и скорость на <red>8 сек.</red>"
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  fire_dash:
+    material: GUNPOWDER
+    glow: true
+    cooldown: 60
+    power: 1.8
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Огненный Рывок</bold></gradient>"
+    lore:
+      - "<gray>Совершает мощный рывок вперёд"
+      - "<gray>без урона от падения."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  titan_curse:
+    material: NETHERITE_SCRAP
+    glow: true
+    cooldown: 60
+    radius: 6.0
+    duration: 8
+    name: "<gradient:#9D00FF:#FF2A1F><bold>Проклятие Титана</bold></gradient>"
+    lore:
+      - "<gray>Накладывает Утомление III и Слабость II"
+      - "<gray>на врагов в радиусе <red>6 блоков</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+      
