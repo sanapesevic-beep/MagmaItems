@@ -15,6 +15,7 @@ public final class MagmaItems extends JavaPlugin {
 
     private NamespacedKey itemKey;
     private ItemManager itemManager;
+    private BackpackManager backpackManager;
     private final Map<Block, BlockData> protectedBlocks = new HashMap<>();
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
 
@@ -23,6 +24,7 @@ public final class MagmaItems extends JavaPlugin {
         saveDefaultConfig();
         this.itemKey = new NamespacedKey(this, "magma_item_id");
         this.itemManager = new ItemManager(this);
+        this.backpackManager = new BackpackManager(this);
 
         CommandHandler cmd = new CommandHandler(this);
         if (getCommand("magmaitems") != null) {
@@ -31,10 +33,14 @@ public final class MagmaItems extends JavaPlugin {
         }
 
         Bukkit.getPluginManager().registerEvents(new ItemListener(this), this);
+        Bukkit.getPluginManager().registerEvents(this.backpackManager, this);
     }
 
     @Override
     public void onDisable() {
+        if (this.backpackManager != null) {
+            this.backpackManager.saveAllAndClose();
+        }
         for (Map.Entry<Block, BlockData> entry : new HashMap<>(protectedBlocks).entrySet()) {
             entry.getKey().setBlockData(entry.getValue());
         }
@@ -51,6 +57,10 @@ public final class MagmaItems extends JavaPlugin {
 
     public ItemManager getItemManager() {
         return itemManager;
+    }
+
+    public BackpackManager getBackpackManager() {
+        return backpackManager;
     }
 
     public Map<Block, BlockData> getProtectedBlocks() {
