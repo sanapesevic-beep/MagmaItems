@@ -48,6 +48,22 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
                 } catch (NumberFormatException ignored) {}
             }
 
+            BackpackManager backpackManager = plugin.getBackpackManager();
+            BackpackManager.Tier tier = backpackManager != null ? BackpackManager.Tier.fromId(id) : null;
+
+            if (tier != null) {
+                for (int i = 0; i < amount; i++) {
+                    ItemStack backpack = backpackManager.createBackpack(tier);
+                    target.getInventory().addItem(backpack);
+                }
+                String msg = plugin.getConfig().getString("messages.given", "")
+                        .replace("%amount%", String.valueOf(amount))
+                        .replace("%item%", "backpack_" + tier.id)
+                        .replace("%player%", target.getName());
+                sender.sendMessage(plugin.format(prefix + msg));
+                return true;
+            }
+
             ItemStack item = plugin.getItemManager().createItem(id, amount);
             if (item == null) {
                 sender.sendMessage(plugin.format(prefix + "<red>Предмет не найден!"));
@@ -63,7 +79,7 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        sender.sendMessage(plugin.format(prefix + "<gray>Использование: <yellow>/mi give <игрок> <предмет> [кол-во] <gray>| <yellow>/mi reload"));
+        sender.sendMessage(plugin.format(prefix + "<gray>Использование: <yellow>/mi give <игрок> <предмет|backpack_magma|backpack_crystal|backpack_abyss> [кол-во] <gray>| <yellow>/mi reload"));
         return true;
     }
 
@@ -79,6 +95,9 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             for (Player p : Bukkit.getOnlinePlayers()) list.add(p.getName());
         } else if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             list.addAll(plugin.getItemManager().getItemIds());
+            list.add("backpack_magma");
+            list.add("backpack_crystal");
+            list.add("backpack_abyss");
         } else if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
             list.addAll(List.of("1", "4", "16", "64"));
         }
