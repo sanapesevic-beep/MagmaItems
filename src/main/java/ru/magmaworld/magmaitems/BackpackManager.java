@@ -20,6 +20,7 @@ import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -55,6 +56,7 @@ import java.util.UUID;
 public class BackpackManager implements Listener {
 
     private static final int PREVIEW_LIMIT = 5;
+    private static final int MAX_BACKPACKS_IN_INVENTORY = 3;
 
     private final MagmaItems plugin;
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
@@ -115,6 +117,7 @@ public class BackpackManager implements Listener {
         if (meta == null) return item;
 
         meta.displayName(miniMessage.deserialize(tier.titleMini).decoration(TextDecoration.ITALIC, false));
+        meta.setMaxStackSize(1);
         meta.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
 
         UUID id = UUID.randomUUID();
@@ -122,12 +125,12 @@ public class BackpackManager implements Listener {
         pdc.set(tierKey, PersistentDataType.STRING, tier.id);
         pdc.set(uuidKey, PersistentDataType.STRING, id.toString());
 
-        meta.lore(buildLore(tier, id, new ItemStack[tier.size]));
+        meta.lore(buildLore(tier, new ItemStack[tier.size]));
         item.setItemMeta(meta);
         return item;
     }
 
-    private List<Component> buildLore(Tier tier, UUID id, ItemStack[] contents) {
+    private List<Component> buildLore(Tier tier, ItemStack[] contents) {
         List<Component> lore = new ArrayList<>();
 
         int usedSlots = 0;
@@ -139,8 +142,7 @@ public class BackpackManager implements Listener {
             }
         }
 
-        String shortId = id.toString().substring(0, 6);
-        lore.add(miniMessage.deserialize("<gray>Заполнено: <white>" + usedSlots + "<gray>/<white>" + tier.size + " <dark_gray>#" + shortId)
+        lore.add(miniMessage.deserialize("<gray>Заполнено: <white>" + usedSlots + "<gray>/<white>" + tier.size)
                 .decoration(TextDecoration.ITALIC, false));
         lore.add(Component.empty());
 
@@ -189,8 +191,9 @@ public class BackpackManager implements Listener {
         ItemMeta meta = backpackItem.getItemMeta();
         if (meta == null) return;
 
+        meta.setMaxStackSize(1);
         meta.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
-        meta.lore(buildLore(tier, uuid, inv.getContents()));
+        meta.lore(buildLore(tier, inv.getContents()));
         backpackItem.setItemMeta(meta);
         player.getInventory().setItem(slot, backpackItem);
     }
@@ -198,6 +201,25 @@ public class BackpackManager implements Listener {
     public boolean isBackpack(ItemStack item) {
         if (item == null || item.getType() == Material.AIR || !item.hasItemMeta()) return false;
         return item.getItemMeta().getPersistentDataContainer().has(tierKey, PersistentDataType.STRING);
+    }
+
+    public int countBackpacks(Player player) {
+        int count = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (isBackpack(item)) count++;
+        }
+        ItemStack off = player.getInventory().getItemInOffHand();
+        if (isBackpack(off) && !containsRef(player.getInventory().getContents(), off)) {
+            count++;
+        }
+        return count;
+    }
+
+    private boolean containsRef(ItemStack[] contents, ItemStack target) {
+        for (ItemStack s : contents) {
+            if (s == target) return true;
+        }
+        return false;
     }
 
     private UUID getUuid(ItemStack item) {
@@ -230,6 +252,7 @@ public class BackpackManager implements Listener {
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         UUID generated = UUID.randomUUID();
         pdc.set(uuidKey, PersistentDataType.STRING, generated.toString());
+        meta.setMaxStackSize(1);
         item.setItemMeta(meta);
         player.getInventory().setItem(slot, item);
         return generated;
@@ -323,6 +346,16 @@ public class BackpackManager implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (!isBackpack(event.getItem().getItemStack())) return;
+
+        if (countBackpacks(player) >= MAX_BACKPACKS_IN_INVENTORY) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
@@ -366,13 +399,32 @@ public class BackpackManager implements Listener {
         @EventHandler(priority = EventPriority.HIGHEST)
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        Session session = activeSessions.get(player.getUniqueId());
-        if (session == null) return;
 
+        ItemStack cursor = event.getCursor();
+        ItemStack current = event.getCurrentItem();
         Inventory top = event.getView().getTopInventory();
         Inventory clicked = event.getClickedInventory();
 
-        // Блокируем сам рюкзак в слоте у игрока и свапы на него
+        // Запрет держать более 3 рюкзаков в инвентаре при переносе из внешнего инвентаря
+        if (clicked == top && isBackpack(cursor) && countBackpacks(player) >= MAX_BACKPACKS_IN_INVENTORY) {
+            Session s = activeSessions.get(player.getUniqueId());
+            if (s == null) {
+                event.setCancelled(true);
+                player.sendMessage(plugin.format(plugin.getConfig().getString("messages.prefix", "") + "<red>Максимум 3 рюкзака в инвентаре!"));
+                return;
+            }
+        }
+
+        Session session = activeSessions.get(player.getUniqueId());
+        if (session == null) {
+            // Запрет класть рюкзак в оффхенд, если в основной руке уже рюкзак (и наоборот)
+            if (event.getSlot() == 40 && isBackpack(cursor) && isBackpack(player.getInventory().getItemInMainHand())) {
+                event.setCancelled(true);
+                player.sendMessage(plugin.format(plugin.getConfig().getString("messages.prefix", "") + "<red>Нельзя носить 2 рюкзака одновременно!"));
+            }
+            return;
+        }
+
         if (clicked == player.getInventory() && event.getSlot() == session.heldSlot()) {
             event.setCancelled(true);
             return;
@@ -382,10 +434,6 @@ public class BackpackManager implements Listener {
             return;
         }
 
-        ItemStack cursor = event.getCursor();
-        ItemStack current = event.getCurrentItem();
-
-        // Запрет вложенных рюкзаков/шалкеров/бандлов
         if (clicked == top && isForbiddenInside(cursor)) {
             event.setCancelled(true);
             return;
@@ -395,11 +443,9 @@ public class BackpackManager implements Listener {
             return;
         }
 
-        // В PvP: разрешаем только класть в рюкзак, забирать нельзя. Вне PvP — всё разрешено.
         if (isInCombat(player)) {
             InventoryAction action = event.getAction();
 
-            // Любой Shift-клик по верхнему инвентарю (рюкзаку) — это попытка забрать
             if (clicked == top && event.isShiftClick()) {
                 event.setCancelled(true);
                 denyPvpTake(player);
@@ -458,8 +504,16 @@ public class BackpackManager implements Listener {
 
     @EventHandler
     public void onSwapHand(PlayerSwapHandItemsEvent event) {
-        if (activeSessions.containsKey(event.getPlayer().getUniqueId())) {
+        Player player = event.getPlayer();
+        if (activeSessions.containsKey(player.getUniqueId())) {
             event.setCancelled(true);
+            return;
+        }
+        boolean mainBp = isBackpack(event.getMainHandItem());
+        boolean offBp = isBackpack(event.getOffHandItem());
+        if (mainBp && offBp) {
+            event.setCancelled(true);
+            player.sendMessage(plugin.format(plugin.getConfig().getString("messages.prefix", "") + "<red>Нельзя носить 2 рюкзака одновременно!"));
         }
     }
 
