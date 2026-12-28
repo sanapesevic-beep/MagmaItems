@@ -24,6 +24,7 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
@@ -57,7 +58,9 @@ public class ItemListener implements Listener {
         }
 
         if (attacker != null && !attacker.equals(victim)) {
-            long until = System.currentTimeMillis() + (plugin.getConfig().getInt("pvp.combat-seconds", 30) * 1000L);
+            int combatSec = plugin.getConfig().getInt("Pvp.combat-seconds",
+                    plugin.getConfig().getInt("pvp.combat-seconds", 30));
+            long until = System.currentTimeMillis() + (combatSec * 1000L);
             pvpTimers.put(victim.getUniqueId(), until);
             pvpTimers.put(attacker.getUniqueId(), until);
         }
@@ -105,8 +108,9 @@ public class ItemListener implements Listener {
             return;
         }
 
-        boolean onlyInPvp = plugin.getConfig().getBoolean("pvp.only-in-pvp", true);
-        boolean checkCooldown = !onlyInPvp || isInPvp(player);
+        boolean onlyInPvp = plugin.getConfig().getBoolean("Pvp.only-in-pvp",
+                plugin.getConfig().getBoolean("pvp.only-in-pvp", true));
+        boolean checkCooldown = id.equals("fix_bottle") || !onlyInPvp || isInPvp(player);
 
         String cdKey = player.getUniqueId() + ":" + id;
         long now = System.currentTimeMillis();
@@ -118,7 +122,8 @@ public class ItemListener implements Listener {
             return;
         }
 
-        int cdSec = plugin.getConfig().getInt("items." + id + ".cooldown", 30);
+        int defaultCd = id.equals("fix_bottle") ? 240 : 30;
+        int cdSec = plugin.getConfig().getInt("items." + id + ".cooldown", defaultCd);
         cooldowns.put(cdKey, now + (cdSec * 1000L));
 
         if (player.getGameMode() != GameMode.CREATIVE) {
@@ -126,8 +131,9 @@ public class ItemListener implements Listener {
         }
 
         activateItem(player, id);
-                }
-        private void activateItem(Player player, String id) {
+    }
+
+    private void activateItem(Player player, String id) {
         Location loc = player.getLocation();
         World world = player.getWorld();
 
@@ -229,7 +235,7 @@ public class ItemListener implements Listener {
                     target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, dur * 20, 0));
                 }
             }
-                            case "magma_cleanse" -> {
+            case "magma_cleanse" -> {
                 double heal = plugin.getConfig().getDouble("items.magma_cleanse.heal", 8.0);
                 world.spawnParticle(Particle.HEART, loc.clone().add(0, 1.5, 0), 15, 0.5, 0.5, 0.5);
                 world.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.4f);
@@ -295,9 +301,39 @@ public class ItemListener implements Listener {
                     target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, dur * 20, 1));
                 }
             }
+            case "fix_bottle" -> repairEquippedArmor(player, loc, world);
         }
-                                }
-                        private boolean isInsideActiveCage(Location loc) {
+    }
+        private void repairEquippedArmor(Player player, Location loc, World world) {
+        ItemStack[] armor = player.getInventory().getArmorContents();
+        int repaired = 0;
+
+        for (int i = 0; i < armor.length; i++) {
+            ItemStack piece = armor[i];
+            if (piece == null || piece.getType() == Material.AIR) continue;
+            if (!(piece.getItemMeta() instanceof Damageable damageable)) continue;
+            if (damageable.getDamage() <= 0) continue;
+
+            damageable.setDamage(0);
+            piece.setItemMeta(damageable);
+            armor[i] = piece;
+            repaired++;
+        }
+
+        String prefix = plugin.getConfig().getString("messages.prefix", "");
+        if (repaired > 0) {
+            player.getInventory().setArmorContents(armor);
+            world.spawnParticle(Particle.HAPPY_VILLAGER, loc.clone().add(0, 1.2, 0), 25, 0.6, 0.6, 0.6, 0.05);
+            world.playSound(loc, Sound.BLOCK_ANVIL_USE, 0.9f, 1.3f);
+            String msg = plugin.getConfig().getString("messages.fix-done", "<green>Надетая броня успешно починена!");
+            player.sendMessage(plugin.format(prefix + msg));
+        } else {
+            String msg = plugin.getConfig().getString("messages.fix-nothing", "<gray>На вас нет повреждённой брони.");
+            player.sendMessage(plugin.format(prefix + msg));
+        }
+    }
+
+    private boolean isInsideActiveCage(Location loc) {
         long now = System.currentTimeMillis();
         activeCages.removeIf(c -> c.expiresAt() <= now);
         int x = loc.getBlockX(), y = loc.getBlockY(), z = loc.getBlockZ();
@@ -431,5 +467,4 @@ public class ItemListener implements Listener {
             }
         }
     }
-    }
-        
+}
