@@ -149,10 +149,7 @@ items:
     material: EXPERIENCE_BOTTLE
     glow: true
     cooldown: 240
-    name: "<gradient:#9D00FF:#E100FF><bold>Бутылочка Фикса</bold></gradient>"
+    name: "<gradient:#9D00FF:#E100FF><bold>Бутылёк счастья</bold></gradient>"
     lore:
       - "<gray>Чинит всю броню, надетую на вас."
-      - "<gray>Остальные предметы не трогает."
-      - ""
-      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
       
