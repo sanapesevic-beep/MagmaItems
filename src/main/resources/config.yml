@@ -1,4 +1,4 @@
-pvp:
+Pvp:
   only-in-pvp: true
   combat-seconds: 30
 
@@ -10,6 +10,8 @@ messages:
   cooldown: "<red>Подождите ещё <gold>%time% сек.</gold> перед использованием!"
   wg-deny: "<red>Здесь нельзя использовать спец-предметы!"
   shackle-blocked: "<red>Ваша телепортация заблокирована <gradient:#9D00FF:#FF2A1F><bold>Кристаллом Оков</bold></gradient>!"
+  fix-done: "<green>Надетая броня успешно починена!"
+  fix-nothing: "<gray>На вас нет повреждённой брони."
 
 worldguard:
   enabled: true
@@ -140,6 +142,17 @@ items:
     lore:
       - "<gray>Накладывает Утомление III и Слабость II"
       - "<gray>на врагов в радиусе <red>6 блоков</red>."
+      - ""
+      - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
+
+  fix_bottle:
+    material: EXPERIENCE_BOTTLE
+    glow: true
+    cooldown: 240
+    name: "<gradient:#9D00FF:#E100FF><bold>Бутылочка Фикса</bold></gradient>"
+    lore:
+      - "<gray>Чинит всю броню, надетую на вас."
+      - "<gray>Остальные предметы не трогает."
       - ""
       - "<dark_gray>▶ <white>Нажмите <yellow>ПКМ</yellow>, чтобы активировать"
       
