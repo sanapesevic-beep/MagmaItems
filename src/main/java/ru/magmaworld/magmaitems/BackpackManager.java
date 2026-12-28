@@ -17,6 +17,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -64,6 +65,7 @@ public class BackpackManager implements Listener {
     private final File storageFolder;
     private final Map<UUID, Session> activeSessions = new HashMap<>();
     private final Set<UUID> lockedBackpacks = new HashSet<>();
+    private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final BukkitTask autoSaveTask;
 
     public BackpackManager(MagmaItems plugin) {
@@ -233,7 +235,33 @@ public class BackpackManager implements Listener {
         return generated;
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPvpDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim)) return;
+        Player attacker = switch (event.getDamager()) {
+            case Player p -> p;
+            case org.bukkit.entity.Projectile proj when proj.getShooter() instanceof Player p -> p;
+            default -> null;
+        };
+        if (attacker == null || attacker.equals(victim)) return;
+
+        int seconds = Math.max(1, plugin.getConfig().getInt("Pvp.combat-seconds", 30));
+        long until = System.currentTimeMillis() + seconds * 1000L;
+        combatUntil.put(victim.getUniqueId(), until);
+        combatUntil.put(attacker.getUniqueId(), until);
+    }
+
     private boolean isInCombat(Player player) {
+        if (!plugin.getConfig().getBoolean("Pvp.only-in-pvp", true)) {
+            return false;
+        }
+        Long until = combatUntil.get(player.getUniqueId());
+        if (until != null) {
+            if (until > System.currentTimeMillis()) {
+                return true;
+            }
+            combatUntil.remove(player.getUniqueId());
+        }
         if (player.hasMetadata("combat") || player.hasMetadata("in_combat") || player.hasMetadata("pvptag")) {
             return true;
         }
@@ -331,7 +359,8 @@ public class BackpackManager implements Listener {
         player.playSound(player.getLocation(), Sound.ITEM_BUNDLE_INSERT, 0.9f, 1.0f);
 
         if (isInCombat(player)) {
-            player.sendMessage(miniMessage.deserialize("<yellow>PvP-режим: можно только класть предметы, забирать нельзя."));
+            String prefix = plugin.getConfig().getString("messages.prefix", "");
+            player.sendMessage(plugin.format(prefix + "<yellow>PvP-режим: можно только класть лут, забирать нельзя."));
         }
     }
         @EventHandler(priority = EventPriority.HIGHEST)
@@ -343,6 +372,7 @@ public class BackpackManager implements Listener {
         Inventory top = event.getView().getTopInventory();
         Inventory clicked = event.getClickedInventory();
 
+        // Блокируем сам рюкзак в слоте у игрока и свапы на него
         if (clicked == player.getInventory() && event.getSlot() == session.heldSlot()) {
             event.setCancelled(true);
             return;
@@ -355,6 +385,7 @@ public class BackpackManager implements Listener {
         ItemStack cursor = event.getCursor();
         ItemStack current = event.getCurrentItem();
 
+        // Запрет вложенных рюкзаков/шалкеров/бандлов
         if (clicked == top && isForbiddenInside(cursor)) {
             event.setCancelled(true);
             return;
@@ -364,23 +395,43 @@ public class BackpackManager implements Listener {
             return;
         }
 
-        if (isInCombat(player) && clicked == top) {
+        // В PvP: разрешаем только класть в рюкзак, забирать нельзя. Вне PvP — всё разрешено.
+        if (isInCombat(player)) {
             InventoryAction action = event.getAction();
-            boolean taking = action == InventoryAction.PICKUP_ALL
-                    || action == InventoryAction.PICKUP_HALF
-                    || action == InventoryAction.PICKUP_ONE
-                    || action == InventoryAction.PICKUP_SOME
-                    || action == InventoryAction.MOVE_TO_OTHER_INVENTORY
-                    || action == InventoryAction.COLLECT_TO_CURSOR
-                    || action == InventoryAction.CLONE_STACK
-                    || action == InventoryAction.HOTBAR_SWAP
-                    || action == InventoryAction.DROP_ALL_SLOT
-                    || action == InventoryAction.DROP_ONE_SLOT;
-            if (taking) {
+
+            // Любой Shift-клик по верхнему инвентарю (рюкзаку) — это попытка забрать
+            if (clicked == top && event.isShiftClick()) {
                 event.setCancelled(true);
-                player.sendMessage(miniMessage.deserialize("<red>В PvP нельзя забирать предметы из рюкзака!"));
+                denyPvpTake(player);
+                return;
+            }
+
+            if (clicked == top) {
+                boolean hasItemInSlot = current != null && current.getType() != Material.AIR;
+                boolean hasCursor = cursor != null && cursor.getType() != Material.AIR;
+
+                boolean taking = action == InventoryAction.PICKUP_ALL
+                        || action == InventoryAction.PICKUP_HALF
+                        || action == InventoryAction.PICKUP_ONE
+                        || action == InventoryAction.PICKUP_SOME
+                        || action == InventoryAction.COLLECT_TO_CURSOR
+                        || action == InventoryAction.CLONE_STACK
+                        || action == InventoryAction.DROP_ALL_SLOT
+                        || action == InventoryAction.DROP_ONE_SLOT
+                        || (action == InventoryAction.HOTBAR_SWAP && hasItemInSlot)
+                        || (action == InventoryAction.SWAP_WITH_CURSOR && hasItemInSlot && hasCursor);
+
+                if (taking) {
+                    event.setCancelled(true);
+                    denyPvpTake(player);
+                }
             }
         }
+    }
+
+    private void denyPvpTake(Player player) {
+        String prefix = plugin.getConfig().getString("messages.prefix", "");
+        player.sendMessage(plugin.format(prefix + "<red>В PvP нельзя забирать предметы из рюкзака!"));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -423,11 +474,13 @@ public class BackpackManager implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         closeSessionAndSave(event.getEntity(), false);
+        combatUntil.remove(event.getEntity().getUniqueId());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         closeSessionAndSave(event.getPlayer(), false);
+        combatUntil.remove(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
