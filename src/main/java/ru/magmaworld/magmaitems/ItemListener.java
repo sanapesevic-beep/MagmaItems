@@ -31,13 +31,13 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.*;
 
 public class ItemListener implements Listener {
 
     private record CageZone(World world, int minX, int maxX, int minY, int maxY, int minZ, int maxZ, long expiresAt) {}
 
-    private static final String EVENT_PLUGIN_CLASS = "ru.magmaworld.shulkerboss.MagmaShulkerBoss";
     private static final int EVENT_HALF_SIZE = 25;
     private static final int EVENT_MARGIN = 3;
 
@@ -313,7 +313,7 @@ public class ItemListener implements Listener {
             }
             case "fix_bottle" -> repairEquippedArmor(player, loc, world);
         }
-    }
+        }
         private void repairEquippedArmor(Player player, Location loc, World world) {
         ItemStack[] armor = player.getInventory().getArmorContents();
         int repaired = 0;
@@ -344,22 +344,45 @@ public class ItemListener implements Listener {
     }
 
     private boolean isNearEventZone(Location loc) {
+        int limit = EVENT_HALF_SIZE + EVENT_MARGIN;
         for (Plugin other : Bukkit.getPluginManager().getPlugins()) {
-            if (!other.isEnabled() || !other.getClass().getName().equals(EVENT_PLUGIN_CLASS)) continue;
+            if (!other.isEnabled()) continue;
             try {
-                Field field = other.getClass().getDeclaredField("shulkerLoc");
-                field.setAccessible(true);
-                Location center = (Location) field.get(other);
-                if (center == null || !loc.getWorld().equals(center.getWorld())) return false;
-                int limit = EVENT_HALF_SIZE + EVENT_MARGIN;
-                return Math.abs(loc.getBlockX() - center.getBlockX()) <= limit
-                        && Math.abs(loc.getBlockZ() - center.getBlockZ()) <= limit;
+                Location center = getEventCenter(other);
+                if (center != null && loc.getWorld().equals(center.getWorld())
+                        && Math.abs(loc.getBlockX() - center.getBlockX()) <= limit
+                        && Math.abs(loc.getBlockZ() - center.getBlockZ()) <= limit) {
+                    return true;
+                }
             } catch (ReflectiveOperationException e) {
-                plugin.getLogger().warning("Не удалось получить зону ивента: " + e.getMessage());
-                return false;
+                plugin.getLogger().warning("Не удалось получить зону ивента " + other.getName() + ": " + e);
             }
         }
         return false;
+    }
+
+    private Location getEventCenter(Plugin other) throws ReflectiveOperationException {
+        return switch (other.getClass().getName()) {
+            case "ru.magmaworld.shulkerboss.MagmaShulkerBoss" -> (Location) readField(other, "shulkerLoc");
+            case "ru.magmaworld.mystic.MysticPlugin" -> (Location) readField(other, "center");
+            case "ru.magmaworld.magmastorm.MagmaStorm" ->
+                    callLocation(readField(other, "stormManager"), "getCenterLocation");
+            case "ru.magmaworld.catevent.MagmCatEventPlugin" ->
+                    callLocation(readField(other, "arenaManager"), "getCenter");
+            default -> null;
+        };
+    }
+
+    private Object readField(Object target, String name) throws ReflectiveOperationException {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(target);
+    }
+
+    private Location callLocation(Object target, String methodName) throws ReflectiveOperationException {
+        if (target == null) return null;
+        Method method = target.getClass().getMethod(methodName);
+        return (Location) method.invoke(target);
     }
 
     private boolean isInsideActiveCage(Location loc) {
