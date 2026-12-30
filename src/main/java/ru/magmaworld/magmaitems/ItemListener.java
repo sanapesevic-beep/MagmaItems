@@ -25,15 +25,21 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
+import java.lang.reflect.Field;
 import java.util.*;
 
 public class ItemListener implements Listener {
 
     private record CageZone(World world, int minX, int maxX, int minY, int maxY, int minZ, int maxZ, long expiresAt) {}
+
+    private static final String EVENT_PLUGIN_CLASS = "ru.magmaworld.shulkerboss.MagmaShulkerBoss";
+    private static final int EVENT_HALF_SIZE = 25;
+    private static final int EVENT_MARGIN = 3;
 
     private final MagmaItems plugin;
     private final Map<String, Long> cooldowns = new HashMap<>();
@@ -103,6 +109,11 @@ public class ItemListener implements Listener {
             return;
         }
 
+        if ((id.equals("magma_cage") || id.equals("phoenix_platform")) && isNearEventZone(player.getLocation())) {
+            player.sendActionBar(plugin.format("<red>Этот предмет нельзя использовать в зоне ивента!"));
+            return;
+        }
+
         if (id.equals("phoenix_platform") && isInsideActiveCage(player.getLocation())) {
             player.sendActionBar(plugin.format("<red>Нельзя использовать Платформу Феникса внутри Магма-Клетки!"));
             return;
@@ -132,8 +143,7 @@ public class ItemListener implements Listener {
 
         activateItem(player, id);
     }
-
-    private void activateItem(Player player, String id) {
+        private void activateItem(Player player, String id) {
         Location loc = player.getLocation();
         World world = player.getWorld();
 
@@ -331,6 +341,25 @@ public class ItemListener implements Listener {
             String msg = plugin.getConfig().getString("messages.fix-nothing", "<gray>На вас нет повреждённой брони.");
             player.sendMessage(plugin.format(prefix + msg));
         }
+    }
+
+    private boolean isNearEventZone(Location loc) {
+        for (Plugin other : Bukkit.getPluginManager().getPlugins()) {
+            if (!other.isEnabled() || !other.getClass().getName().equals(EVENT_PLUGIN_CLASS)) continue;
+            try {
+                Field field = other.getClass().getDeclaredField("shulkerLoc");
+                field.setAccessible(true);
+                Location center = (Location) field.get(other);
+                if (center == null || !loc.getWorld().equals(center.getWorld())) return false;
+                int limit = EVENT_HALF_SIZE + EVENT_MARGIN;
+                return Math.abs(loc.getBlockX() - center.getBlockX()) <= limit
+                        && Math.abs(loc.getBlockZ() - center.getBlockZ()) <= limit;
+            } catch (ReflectiveOperationException e) {
+                plugin.getLogger().warning("Не удалось получить зону ивента: " + e.getMessage());
+                return false;
+            }
+        }
+        return false;
     }
 
     private boolean isInsideActiveCage(Location loc) {
